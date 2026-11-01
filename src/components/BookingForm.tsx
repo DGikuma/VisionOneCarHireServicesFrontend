@@ -135,17 +135,6 @@ const isBlockedDecemberDate = (dateStr: string): boolean => {
 };
 
 /* ───────────── Format helpers ───────────── */
-const formatHuman = (dateStr: string) => {
-    if (!dateStr) return '';
-    const d = new Date(`${dateStr}T00:00:00`);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-    });
-};
 
 const BookingForm = forwardRef<BookingFormRef, BookingFormProps>(
     ({ activeStep, onNextStep, onPrevStep, onComplete }, ref) => {
