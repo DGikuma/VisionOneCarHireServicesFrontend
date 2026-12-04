@@ -123,13 +123,6 @@ const isDecemberDate = (dateStr: string): boolean => {
 
 const decemberDateErrorMessage = `December ${currentFestiveYear} has separate festive rates. Please use the Festive Booking page instead.`;
 
-const isBlockedDecemberDate = (dateStr: string): boolean => {
-    if (!dateStr) return false;
-    const d = new Date(`${dateStr}T00:00:00`);
-    if (isNaN(d.getTime())) return false;
-    return d.getMonth() === FESTIVE_MONTH && d.getFullYear() === currentFestiveYear;
-};
-
 const STATUTORY_DECLARATION_TEXT =
     'I declare that: The motor vehicle will be used only for the purpose declared. ' +
     'The said motor vehicle is in sound and safe condition and is expected to be returned with the same condition. ' +
