@@ -36,6 +36,9 @@ interface Agent_BookingFormData {
     depositProof: FileList;
     consent: boolean;
     accuracy: boolean;
+
+    // ✅ NEW — Statutory Declaration acceptance
+    statutoryDeclarationAccepted: boolean;
 }
 
 export interface Agent_BookingFormRef {
@@ -87,16 +90,18 @@ const PAYMENT_DETAILS = {
 };
 
 const stepFields: Record<number, (keyof Agent_BookingFormData)[]> = {
-    1: ['fullName', 'email', 'phone', 'nationality', 'idNumber', 'idType', 'agentReferenceCode',],
+    1: ['fullName', 'email', 'phone', 'nationality', 'idNumber', 'idType', 'agentReferenceCode'],
     2: ['vehicle', 'pickupDate', 'returnDate', 'pickupLocation', 'deliveryAddress', 'notes'],
     3: ['drivingLicense', 'idDocument', 'depositProof'],
     4: [],
 };
 
 const allRequiredFields: (keyof Agent_BookingFormData)[] = [
-    'fullName', 'email', 'phone', 'idNumber', 'idType',  'agentReferenceCode',
+    'fullName', 'email', 'phone', 'idNumber', 'idType', 'agentReferenceCode',
     'vehicle', 'pickupDate', 'returnDate', 'pickupLocation',
-    'drivingLicense', 'idDocument', 'depositProof', 'consent'
+    'drivingLicense', 'idDocument', 'depositProof', 'consent',
+    // ✅ NEW — Statutory Declaration must be accepted to enable submit
+    'statutoryDeclarationAccepted',
 ];
 
 const fileFields: (keyof Agent_BookingFormData)[] = ['drivingLicense', 'idDocument', 'depositProof'];
@@ -105,6 +110,23 @@ const getPeriodFromDays = (days: number): PeriodCategory => {
     if (days <= 1) return 'short';
     return 'long';
 };
+
+const STATUTORY_DECLARATION_TEXT =
+    'I declare that: The motor vehicle will be used only for the purpose declared. ' +
+    'The said motor vehicle is in sound and safe condition and is expected to be returned with the same condition. ' +
+    'The rented vehicle shall not be used to push, propel or towing without the written permission from the company. ' +
+    'The renter shall not operate the vehicle in a negligent manner. ' +
+    'The renter shall not operate the vehicle under the influence of alcohol or drugs and will be fully responsible for all expenses relating to the rental car and any other vehicle involved in any type of accident. ' +
+    'In case of minor accidents, the company has to be informed, and because they are not covered by the insurance, the hirer is liable and should pay the repair cost in full. ' +
+    'The motor vehicle will not be used to carriage of passengers for hire or reward. ' +
+    'The motor vehicle will not be used to carry more than the number of passengers declared. ' +
+    'My driving licence has been examined by the car operator. ' +
+    'The hirer is to be liable for any damages incurred during rental period. ' +
+    'The vehicle should not be used to do any illegal activities. ' +
+    'The motor vehicle will only be driven by the persons who have completed the declaration form. ' +
+    'NOTE: ANY EXTENSION BEYOND TWO HOURS WILL BE CHARGED FULL DAY. ' +
+    'In case of an accident, I the hirer commit myself to pay the insurance excess as follows: ' +
+    'KSH 100,000 for other vehicles; KSH 250,000 for Toyota Prado.';
 
 const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProps>(
     ({ activeStep, onNextStep, onPrevStep, onComplete }, ref) => {
@@ -181,6 +203,8 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                 pickupLocation: '',
                 deliveryAddress: '',
                 notes: '',
+                // ✅ NEW
+                statutoryDeclarationAccepted: false,
             },
             mode: 'onChange',
         });
@@ -480,6 +504,14 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
         }));
 
         const onSubmit = async (data: Agent_BookingFormData) => {
+            // ✅ Hard client-side guard — refuse submission if declaration not accepted
+            if (!data.statutoryDeclarationAccepted) {
+                toast.error(
+                    'You must accept the Statutory Declaration terms before submitting.'
+                );
+                return;
+            }
+
             const dlFile = data.drivingLicense?.[0];
             const idFile = data.idDocument?.[0];
             const proofFile = data.depositProof?.[0];
@@ -535,6 +567,11 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                 mappedData.append('idNumber', data.idNumber);
                 mappedData.append('idType', data.idType);
                 mappedData.append('termsAccepted', 'true');
+                // ✅ NEW — send Statutory Declaration acceptance to backend
+                mappedData.append(
+                    'statutoryDeclarationAccepted',
+                    String(data.statutoryDeclarationAccepted === true)
+                );
                 mappedData.append(
                     'agentReferenceCode',
                     data.agentReferenceCode.trim().toUpperCase()
@@ -799,6 +836,95 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                 )}
             </div>
         );
+
+        const PaymentCard = ({ compact = false }: { compact?: boolean }) => {
+            const { bankName, sortCode, accountNumber, mpesaNumber, mpesaName, paybillNumber, paybillAccount } = PAYMENT_DETAILS;
+
+            return (
+                <div style={styles.paymentCardWrap}>
+                    <div style={styles.paymentCardHeader}>
+                        <div style={styles.paymentCardHeaderIcon}>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="2" y="5" width="20" height="14" rx="3" />
+                                <path d="M2 10h20" />
+                            </svg>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                            <h4 style={styles.paymentCardTitle}>Payment details</h4>
+                            <p style={styles.paymentCardSubtitle}>
+                                Pay your deposit, then upload the receipt in the next section
+                            </p>
+                        </div>
+                        <span style={styles.paymentCardPill}>Secure</span>
+                    </div>
+
+                    <div style={styles.paymentCardBody}>
+                        <div style={styles.paymentBlock}>
+                            <div style={styles.paymentBlockLabel}>
+                                <span style={styles.paymentBlockDot} />
+                                Bank transfer
+                            </div>
+                            <div style={styles.paymentGrid}>
+                                <div style={styles.paymentRow}>
+                                    <span style={styles.paymentRowLabel}>Account name</span>
+                                    <span style={styles.paymentRowValue}>{bankName}</span>
+                                </div>
+                                <div style={styles.paymentRow}>
+                                    <span style={styles.paymentRowLabel}>Sort code</span>
+                                    <span style={styles.paymentRowValueMono}>{sortCode}</span>
+                                </div>
+                                <div style={styles.paymentRow}>
+                                    <span style={styles.paymentRowLabel}>Account number</span>
+                                    <span style={styles.paymentRowValueMono}>{accountNumber}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className={`bf-grid-2`} style={{ ...styles.grid2, gap: '12px' }}>
+                            <div style={styles.paymentBlock}>
+                                <div style={styles.paymentBlockLabel}>
+                                    <span style={{ ...styles.paymentBlockDot, background: '#16a34a' }} />
+                                    M-Pesa
+                                </div>
+                                <div style={styles.paymentGrid}>
+                                    <div style={styles.paymentRow}>
+                                        <span style={styles.paymentRowLabel}>Send to</span>
+                                        <span style={styles.paymentRowValueMono}>{mpesaNumber}</span>
+                                    </div>
+                                    <div style={styles.paymentRow}>
+                                        <span style={styles.paymentRowLabel}>Name</span>
+                                        <span style={styles.paymentRowValue}>{mpesaName}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style={styles.paymentBlock}>
+                                <div style={styles.paymentBlockLabel}>
+                                    <span style={{ ...styles.paymentBlockDot, background: '#0ea5e9' }} />
+                                    Paybill
+                                </div>
+                                <div style={styles.paymentGrid}>
+                                    <div style={styles.paymentRow}>
+                                        <span style={styles.paymentRowLabel}>Paybill no.</span>
+                                        <span style={styles.paymentRowValueMono}>{paybillNumber}</span>
+                                    </div>
+                                    <div style={styles.paymentRow}>
+                                        <span style={styles.paymentRowLabel}>Account no.</span>
+                                        <span style={styles.paymentRowValueMono}>{paybillAccount}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {!compact && (
+                            <div style={styles.paymentNote}>
+                                💡 <strong>Tip:</strong> Use your Booking ID or full name as the payment reference. Keep the receipt — you'll upload it below.
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
 
         const BookingSummary = () => {
             const v = watchedValues;
@@ -1068,6 +1194,49 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                         </div>
                     </div>
 
+                    {/* ✅ NEW — Statutory Declaration acceptance block */}
+                    <div style={styles.reviewCard}>
+                        <div style={styles.reviewCardHeader}>
+                            <span style={styles.reviewCardIcon}>📜</span>
+                            <h4 style={styles.reviewCardTitle}>Statutory Declaration</h4>
+                        </div>
+                        <div className="bf-review-body" style={styles.reviewCardBody}>
+                            <div style={styles.declarationTextBox}>
+                                <p style={styles.declarationText}>{STATUTORY_DECLARATION_TEXT}</p>
+                            </div>
+                            <div className="bf-consent-box" style={styles.consentBox}>
+                                <input
+                                    id="statutoryDeclarationAccepted"
+                                    type="checkbox"
+                                    className="bf-consent-checkbox"
+                                    {...register('statutoryDeclarationAccepted', {
+                                        required:
+                                            'You must accept the Statutory Declaration terms before signing.',
+                                    })}
+                                    style={styles.consentCheckbox}
+                                />
+                                <label
+                                    htmlFor="statutoryDeclarationAccepted"
+                                    style={styles.consentLabel}
+                                >
+                                    <strong>
+                                        I have read and accept the Statutory Declaration terms
+                                        above
+                                    </strong>{' '}
+                                    — including liability for damages and insurance excess
+                                    (KSH 100,000 for other vehicles; KSH 250,000 for Toyota
+                                    Prado).{' '}
+                                    <span style={styles.required}>*</span>
+                                </label>
+                            </div>
+                            {errors.statutoryDeclarationAccepted && (
+                                <p style={styles.errorText}>
+                                    {errors.statutoryDeclarationAccepted.message}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+
                     <div style={styles.reviewCard}>
                         <div style={styles.reviewCardHeader}>
                             <span style={styles.reviewCardIcon}>✅</span>
@@ -1102,105 +1271,11 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
             );
         };
 
-        const PaymentCard = ({ compact = false }: { compact?: boolean }) => {
-            const { bankName, sortCode, accountNumber, mpesaNumber, mpesaName, paybillNumber, paybillAccount } = PAYMENT_DETAILS;
-
-            return (
-                <div style={styles.paymentCardWrap}>
-                    {/* Header band */}
-                    <div style={styles.paymentCardHeader}>
-                        <div style={styles.paymentCardHeaderIcon}>
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <rect x="2" y="5" width="20" height="14" rx="3" />
-                                <path d="M2 10h20" />
-                            </svg>
-                        </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                            <h4 style={styles.paymentCardTitle}>Payment details</h4>
-                            <p style={styles.paymentCardSubtitle}>
-                                Pay your deposit, then upload the receipt in the next section
-                            </p>
-                        </div>
-                        <span style={styles.paymentCardPill}>Secure</span>
-                    </div>
-
-                    {/* Body */}
-                    <div style={styles.paymentCardBody}>
-                        {/* Bank transfer block */}
-                        <div style={styles.paymentBlock}>
-                            <div style={styles.paymentBlockLabel}>
-                                <span style={styles.paymentBlockDot} />
-                                Bank transfer
-                            </div>
-                            <div style={styles.paymentGrid}>
-                                <div style={styles.paymentRow}>
-                                    <span style={styles.paymentRowLabel}>Account name</span>
-                                    <span style={styles.paymentRowValue}>{bankName}</span>
-                                </div>
-                                <div style={styles.paymentRow}>
-                                    <span style={styles.paymentRowLabel}>Sort code</span>
-                                    <span style={styles.paymentRowValueMono}>{sortCode}</span>
-                                </div>
-                                <div style={styles.paymentRow}>
-                                    <span style={styles.paymentRowLabel}>Account number</span>
-                                    <span style={styles.paymentRowValueMono}>{accountNumber}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* M-Pesa + Paybill side by side on desktop, stacked on mobile */}
-                        <div className={`bf-grid-2`} style={{ ...styles.grid2, gap: '12px' }}>
-                            <div style={styles.paymentBlock}>
-                                <div style={styles.paymentBlockLabel}>
-                                    <span style={{ ...styles.paymentBlockDot, background: '#16a34a' }} />
-                                    M-Pesa
-                                </div>
-                                <div style={styles.paymentGrid}>
-                                    <div style={styles.paymentRow}>
-                                        <span style={styles.paymentRowLabel}>Send to</span>
-                                        <span style={styles.paymentRowValueMono}>{mpesaNumber}</span>
-                                    </div>
-                                    <div style={styles.paymentRow}>
-                                        <span style={styles.paymentRowLabel}>Name</span>
-                                        <span style={styles.paymentRowValue}>{mpesaName}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div style={styles.paymentBlock}>
-                                <div style={styles.paymentBlockLabel}>
-                                    <span style={{ ...styles.paymentBlockDot, background: '#0ea5e9' }} />
-                                    Paybill
-                                </div>
-                                <div style={styles.paymentGrid}>
-                                    <div style={styles.paymentRow}>
-                                        <span style={styles.paymentRowLabel}>Paybill no.</span>
-                                        <span style={styles.paymentRowValueMono}>{paybillNumber}</span>
-                                    </div>
-                                    <div style={styles.paymentRow}>
-                                        <span style={styles.paymentRowLabel}>Account no.</span>
-                                        <span style={styles.paymentRowValueMono}>{paybillAccount}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {!compact && (
-                            <div style={styles.paymentNote}>
-                                💡 <strong>Tip:</strong> Use your Booking ID or full name as the payment reference. Keep the receipt — you'll upload it below.
-                            </div>
-                        )}
-                    </div>
-                </div>
-            );
-        };
-
         const renderStepContent = () => {
             switch (activeStep) {
                 case 1:
                     return (
                         <>
-                            {/* ✅ Amend mode toggle + identifier inputs */}
                             <div
                                 style={{
                                     background: amendRequested ? '#ecfdf5' : '#f8f9fa',
@@ -1332,7 +1407,6 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                                             </div>
                                         )}
 
-                                        {/* ✅ Lookup status feedback */}
                                         {lookupStatus !== 'idle' && (
                                             <div
                                                 role="status"
@@ -1383,7 +1457,6 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                                             </div>
                                         )}
 
-                                        {/* Document re-upload reminder when a booking was found */}
                                         {lookupStatus === 'found' && (
                                             <div
                                                 style={{
@@ -1918,7 +1991,6 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                         width: 100% !important; max-width: 100% !important;
                     }
 
-                    /* ===== Checkboxes & radios must keep native size everywhere ===== */
                     .bf-container input[type="checkbox"],
                     .bf-container input[type="radio"] {
                         width: 20px !important;
@@ -1965,7 +2037,6 @@ const Agent_BookingForm = forwardRef<Agent_BookingFormRef, Agent_BookingFormProp
                             flex-basis: 22px !important;
                         }
                     }
-                    /* ===== Declaration checkbox — desktop + mobile ===== */
                     .bf-consent-box {
                         display: flex;
                         gap: 12px;
@@ -2324,6 +2395,24 @@ const styles: { [key: string]: React.CSSProperties } = {
     reviewNoteIcon: { fontSize: '18px', flexShrink: 0, lineHeight: 1.4 },
     reviewNoteText: { margin: 0, fontSize: '13px', color: '#0c4a6e', lineHeight: '1.5' },
     reviewNoteLink: { color: '#e10b0b', fontWeight: '600', textDecoration: 'underline' },
+
+    // ✅ NEW — Statutory Declaration text box styling
+    declarationTextBox: {
+        background: '#f0fdf4',
+        border: '1.5px solid #bbf7d0',
+        borderRadius: '10px',
+        padding: '14px 16px',
+        marginBottom: '14px',
+        maxHeight: '260px',
+        overflowY: 'auto',
+    },
+    declarationText: {
+        margin: 0,
+        fontSize: '12.5px',
+        lineHeight: '1.6',
+        color: '#166534',
+        textAlign: 'justify',
+    },
 
     /* ===== Payment card ===== */
     paymentCardWrap: {
